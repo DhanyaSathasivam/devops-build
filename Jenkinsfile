@@ -49,7 +49,10 @@ pipeline {
                    "%DOCKER%" push dhanyasathasivam/dev:4
                    "%DOCKER%" push dhanyasathasivam/dev:latest
                    '''
-
+		    bat '''
+		    "C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" push dhanyasathasivam/dev:7
+                    "C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" push dhanyasathasivam/dev:latest
+		    '''
                     bat '''
                     set "PATH=%DOCKER_PATH%;%PATH%"
                     docker push %IMAGE_NAME%/dev:%BUILD_NUMBER%
