@@ -2,6 +2,10 @@
 pipeline {
     agent any
 
+    options {
+        skipDefaultCheckout(true)
+    }
+
     environment {
         DOCKER_PATH = 'C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
         DOCKERHUB_USER = 'dhanyasathasivam'
@@ -19,7 +23,7 @@ pipeline {
         stage('Check Docker') {
             steps {
                 bat '''
-                    set PATH=%DOCKER_PATH%;%PATH%
+                    set "PATH=%DOCKER_PATH%;%PATH%"
                     docker --version
                     docker ps
                 '''
@@ -39,7 +43,8 @@ pipeline {
                 }
 
                 bat '''
-                    set PATH=%DOCKER_PATH%;%PATH%
+                    set "PATH=%DOCKER_PATH%;%PATH%"
+
                     docker build -t %IMAGE_NAME%:%BUILD_NUMBER% .
                     docker tag %IMAGE_NAME%:%BUILD_NUMBER% %IMAGE_NAME%:latest
                 '''
@@ -56,8 +61,9 @@ pipeline {
                     )
                 ]) {
                     bat '''
-                        set PATH=%DOCKER_PATH%;%PATH%
-                        echo %DOCKER_TOKEN% | docker login -u %DOCKER_USER% --password-stdin
+                        set "PATH=%DOCKER_PATH%;%PATH%"
+
+                        powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$env:DOCKER_TOKEN | docker login -u $env:DOCKER_USER --password-stdin"
                     '''
                 }
             }
@@ -66,19 +72,19 @@ pipeline {
         stage('Push Docker Image') {
             steps {
                 bat '''
-                    set PATH=%DOCKER_PATH%;%PATH%
+                    set "PATH=%DOCKER_PATH%;%PATH%"
+
                     docker push %IMAGE_NAME%:%BUILD_NUMBER%
                     docker push %IMAGE_NAME%:latest
                 '''
             }
         }
 
-        stage('Cleanup') {
+        stage('Docker Logout') {
             steps {
                 bat '''
-                    set PATH=%DOCKER_PATH%;%PATH%
+                    set "PATH=%DOCKER_PATH%;%PATH%"
                     docker logout
-                    docker image prune -f
                 '''
             }
         }
@@ -86,15 +92,15 @@ pipeline {
 
     post {
         success {
-            echo "Build successful! Docker image pushed: ${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
+            echo "SUCCESS: ${env.IMAGE_NAME}:${env.BUILD_NUMBER} pushed to Docker Hub."
         }
 
         failure {
-            echo 'Pipeline failed. Please check the Jenkins console output.'
+            echo 'BUILD FAILED: Check the Console Output for details.'
         }
 
         always {
-            echo 'Pipeline execution completed.'
+            echo 'Jenkins pipeline execution completed.'
         }
     }
 }
