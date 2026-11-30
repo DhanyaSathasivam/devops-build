@@ -51,23 +51,37 @@ pipeline {
             }
         }
 
-        stage('Docker Hub Login') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USER',
-                        passwordVariable: 'DOCKER_TOKEN'
-                    )
-                ]) {
-                    bat '''
-                        set "PATH=%DOCKER_PATH%;%PATH%"
+        
+stage('Docker Hub Login') {
+    steps {
+        withCredentials([
+            usernamePassword(
+                credentialsId: 'dockerhub-credentials',
+                usernameVariable: 'DOCKER_USER',
+                passwordVariable: 'DOCKER_TOKEN'
+            )
+        ]) {
+            powershell '''
+                Write-Host "Docker Hub username: $env:DOCKER_USER"
+                Write-Host "Docker Hub token length: $($env:DOCKER_TOKEN.Length)"
 
-                        powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$env:DOCKER_TOKEN | docker login -u $env:DOCKER_USER --password-stdin"
-                    '''
+                if ([string]::IsNullOrWhiteSpace($env:DOCKER_USER)) {
+                    throw "Docker Hub username is empty"
                 }
-            }
+
+                if ([string]::IsNullOrWhiteSpace($env:DOCKER_TOKEN)) {
+                    throw "Docker Hub token is empty"
+                }
+
+                $env:DOCKER_TOKEN | & "$env:DOCKER_PATH\\docker.exe" login -u $env:DOCKER_USER --password-stdin
+
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Docker Hub authentication failed"
+                }
+            '''
         }
+    }
+}
 
         stage('Push Docker Image') {
             steps {
