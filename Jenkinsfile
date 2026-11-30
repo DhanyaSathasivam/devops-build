@@ -40,11 +40,15 @@ pipeline {
                     '''
 
                     bat '''
-                       set "PATH=C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop                    \\resources\\bin;%PATH%"
-                       echo %DOCKER_TOKEN% | docker login -u %DOCKER_USERNAME% --password-stdin
-                       docker push dhanyasathasivam/dev:2
-                       docker push dhanyasathasivam/dev:latest
-                    '''
+                   set "DOCKER=C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe"
+
+                   "%DOCKER%" --version
+
+                   echo %DOCKER_TOKEN% | "%DOCKER%" login -u dhanyasathasivam --password-stdin
+
+                   "%DOCKER%" push dhanyasathasivam/dev:4
+                   "%DOCKER%" push dhanyasathasivam/dev:latest
+                   '''
 
                     bat '''
                     set "PATH=%DOCKER_PATH%;%PATH%"
