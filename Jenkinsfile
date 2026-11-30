@@ -39,8 +39,11 @@ pipeline {
                     docker tag %IMAGE_NAME%/dev:%BUILD_NUMBER% %IMAGE_NAME%/dev:latest
                     '''
 
-                    powershell '''
-                    $env:DOCKER_TOKEN | docker login -u $env:DOCKER_USER --password-stdin
+                    bat '''
+                       set "PATH=C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop                    \\resources\\bin;%PATH%"
+                       echo %DOCKER_TOKEN% | docker login -u %DOCKER_USERNAME% --password-stdin
+                       docker push dhanyasathasivam/dev:2
+                       docker push dhanyasathasivam/dev:latest
                     '''
 
                     bat '''
