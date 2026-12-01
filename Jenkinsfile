@@ -3,118 +3,143 @@ pipeline {
     agent any
 
     options {
+        timestamps()
         skipDefaultCheckout(true)
     }
 
     environment {
-        DOCKER_PATH = 'C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
-        DOCKERHUB_USER = 'dhanyasathasivam'
+        DOCKERHUB_USERNAME = 'dhanyasathasivam'
+        DOCKER_CLI = 'C:\\Users\\dhany\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
     }
 
     stages {
 
         stage('Checkout') {
             steps {
-                echo 'Checking out source code...'
                 checkout scm
+                echo "Building branch: ${env.BRANCH_NAME}"
+            }
+        }
+
+        stage('Validate Branch') {
+            steps {
+                script {
+                    if (!(env.BRANCH_NAME in ['dev', 'master'])) {
+                        error "Unsupported branch: ${env.BRANCH_NAME}"
+                    }
+
+                    if (env.BRANCH_NAME == 'dev') {
+                        env.DOCKERHUB_REPOSITORY = 'dev'
+                    } else {
+                        env.DOCKERHUB_REPOSITORY = 'prod'
+                    }
+
+                    env.IMAGE_NAME = "${env.DOCKERHUB_USERNAME}/${env.DOCKERHUB_REPOSITORY}"
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}"
+
+                    echo "Docker image: ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
+                }
             }
         }
 
         stage('Check Docker') {
             steps {
-                bat '''
-                    set "PATH=%DOCKER_PATH%;%PATH%"
-                    docker --version
-                    docker ps
+                powershell '''
+                    & $env:DOCKER_CLI --version
+
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Docker is not available"
+                    }
+
+                    & $env:DOCKER_CLI info
+
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Cannot connect to Docker daemon"
+                    }
                 '''
             }
         }
 
         stage('Build Docker Image') {
             steps {
-                script {
-                    if (env.BRANCH_NAME == 'dev') {
-                        env.IMAGE_NAME = "${DOCKERHUB_USER}/dev"
-                    } else if (env.BRANCH_NAME == 'master') {
-                        env.IMAGE_NAME = "${DOCKERHUB_USER}/prod"
-                    } else {
-                        error "Unsupported branch: ${env.BRANCH_NAME}"
+                powershell '''
+                    & $env:DOCKER_CLI build `
+                        -t "$env:IMAGE_NAME`:$env:IMAGE_TAG" `
+                        -t "$env:IMAGE_NAME`:latest" .
+
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Docker image build failed"
                     }
-                }
-
-                bat '''
-                    set "PATH=%DOCKER_PATH%;%PATH%"
-
-                    docker build -t %IMAGE_NAME%:%BUILD_NUMBER% .
-                    docker tag %IMAGE_NAME%:%BUILD_NUMBER% %IMAGE_NAME%:latest
                 '''
             }
         }
 
-        
-stage('Docker Hub Login') {
-    steps {
-        withCredentials([
-            usernamePassword(
-                credentialsId: 'dockerhub-pat-new',
-                usernameVariable: 'DOCKER_USER',
-                passwordVariable: 'DOCKER_TOKEN'
-            )
-        ]) {
-            powershell '''
-                Write-Host "Docker Hub username: $env:DOCKER_USER"
-                Write-Host "Docker Hub token length: $($env:DOCKER_TOKEN.Length)"
-
-                if ([string]::IsNullOrWhiteSpace($env:DOCKER_USER)) {
-                    throw "Docker Hub username is empty"
-                }
-
-                if ([string]::IsNullOrWhiteSpace($env:DOCKER_TOKEN)) {
-                    throw "Docker Hub token is empty"
-                }
-
-                $env:DOCKER_TOKEN | & "$env:DOCKER_PATH\\docker.exe" login -u $env:DOCKER_USER --password-stdin
-
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Docker Hub authentication failed"
-                }
-            '''
-        }
-    }
-}
-
-        stage('Push Docker Image') {
+        stage('Docker Hub Login and Push') {
             steps {
-                bat '''
-                    set "PATH=%DOCKER_PATH%;%PATH%"
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-pat-new',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_TOKEN'
+                    )
+                ]) {
+                    powershell '''
+                        $ErrorActionPreference = "Stop"
 
-                    docker push %IMAGE_NAME%:%BUILD_NUMBER%
-                    docker push %IMAGE_NAME%:latest
-                '''
-            }
-        }
+                        $docker = $env:DOCKER_CLI
+                        $file = "$env:TEMP\\docker-pat-$env:BUILD_NUMBER.txt"
 
-        stage('Docker Logout') {
-            steps {
-                bat '''
-                    set "PATH=%DOCKER_PATH%;%PATH%"
-                    docker logout
-                '''
+                        try {
+                            [System.IO.File]::WriteAllText(
+                                $file,
+                                $env:DOCKER_TOKEN,
+                                [System.Text.UTF8Encoding]::new($false)
+                            )
+
+                            cmd.exe /c "`"$docker`" login -u $env:DOCKER_USER --password-stdin < `"$file`""
+
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Docker Hub login failed"
+                            }
+
+                            Write-Host "Docker Hub login successful"
+
+                            & $docker push "$env:IMAGE_NAME`:$env:IMAGE_TAG"
+
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Failed to push versioned image"
+                            }
+
+                            & $docker push "$env:IMAGE_NAME`:latest"
+
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Failed to push latest image"
+                            }
+
+                            Write-Host "Docker images pushed successfully"
+                        }
+                        finally {
+                            if (Test-Path $file) {
+                                Remove-Item $file -Force
+                            }
+                        }
+                    '''
+                }
             }
         }
     }
 
     post {
         success {
-            echo "SUCCESS: ${env.IMAGE_NAME}:${env.BUILD_NUMBER} pushed to Docker Hub."
+            echo "SUCCESS: ${env:IMAGE_NAME}:${env:IMAGE_TAG} pushed to Docker Hub."
         }
 
         failure {
-            echo 'BUILD FAILED: Check the Console Output for details.'
+            echo "FAILED: Check the Jenkins Console Output for details."
         }
 
         always {
-            echo 'Jenkins pipeline execution completed.'
+            echo "Pipeline execution completed."
         }
     }
 }
